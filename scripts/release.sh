@@ -8,10 +8,12 @@
 #   meerkat-council     images meerkat-local/meerkat-council:current and meerkat-local/meerkat-council-tunnel:current
 #   meerkat-web         image meerkat-local/meerkat-web:current
 #
-# Program sources are the implementation repositories' origin/main, exported from local clones
-# under $MEERKAT_SRC_ROOT (default: the directory holding this repository's main checkout); Meerkat's
-# clone is $MEERKAT_SRC_ROOT/meerkat (mouriya-s-lab/meerkat). The meerkat-web image holds no Meerkat config:
-# its Stack mounts meerkat/ and shared/ at run time.
+# Program sources are mouriya-s-lab/meerkat's origin/main, exported once per release from the local
+# clone $MEERKAT_SRC_ROOT/meerkat ($MEERKAT_SRC_ROOT defaults to the directory holding this
+# repository's main checkout): meerkat-guardians and meerkat-council are built from
+# services/guardians and services/council with scripts/prepare-omp-dir.sh, meerkat-web from
+# apps/console. The meerkat-web image holds no Meerkat config: its Stack mounts meerkat/ and
+# shared/ at run time.
 # Credentials are copied from this machine into a staging context under /tmp that is removed on
 # exit:
 #   ~/.omp/agent/agent.db (sqlite backup) and ~/.omp/agent/models.yml (both program images),
@@ -101,13 +103,16 @@ stage=$(mktemp -d /tmp/meerkat-config-build.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 trap 'exit 130' INT TERM
 
-# export_source <repo> <dir>: fetches the clone $src_root/<repo>, extracts its origin/main into
-# <dir> and sets rev to that commit.
+# export_source: fetches the clone $src_root/meerkat, extracts its origin/main afresh into $src and
+# sets src_rev to that commit. $src is a fixed path under $meerkat_cache and meerkat-web compiles
+# into $meerkat_cache/target, which outlives the release, so a release recompiles only what changed
+# since the last one instead of every dependency (nsh's cargo honours CARGO_TARGET_DIR).
 export_source() {
-	git -C "$src_root/$1" fetch --quiet origin main
-	rev=$(git -C "$src_root/$1" rev-parse origin/main)
-	mkdir -p "$2"
-	git -C "$src_root/$1" archive "$rev" | tar -x -C "$2"
+	git -C "$src_root/meerkat" fetch --quiet origin main
+	src_rev=$(git -C "$src_root/meerkat" rev-parse origin/main)
+	rm -rf "$src"
+	mkdir -p "$src"
+	git -C "$src_root/meerkat" archive "$src_rev" | tar -x -C "$src"
 }
 
 # stage_omp <ctx>: the omp credentials. agent.db is written by running omp processes in WAL mode,
@@ -118,31 +123,30 @@ stage_omp() {
 	gh auth token >"$1/gh-token"
 }
 
-# build_load <image> <ctx>: builds meerkat-local/<image>:current for the host's platform with the
-# revision labels, then loads it onto the host.
+# build_load <image> <ctx> <revision>: builds meerkat-local/<image>:current for the host's platform
+# with the revision labels, then loads it onto the host.
 build_load() {
 	docker buildx build --platform linux/amd64 -f "$repo/images/$1/Dockerfile" \
-		--label "org.opencontainers.image.revision=$rev" \
+		--label "org.opencontainers.image.revision=$3" \
 		--label "meerkat-config.revision=$config_rev" \
 		-t "meerkat-local/$1:current" --load "$2"
 	docker save "meerkat-local/$1:current" | ssh "$host" docker load
 }
 
-# release_program <repo>: meerkat-guardians or meerkat-council, with its plugin, its prepare-omp-dir.sh and
-# the image entrypoint.
+# release_program <component>: meerkat-<component> built from services/<component>, with its
+# plugin, scripts/prepare-omp-dir.sh and the image entrypoint.
 release_program() {
-	local src=$stage/src/$1 ctx=$stage/ctx/$1
-	export_source "$1" "$src"
+	local name=meerkat-$1 ctx=$stage/ctx/meerkat-$1
 	mkdir -p "$ctx/plugin"
-	(cd "$src" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$ctx/$1" "./cmd/$1")
-	cp -R "$src/plugin/." "$ctx/plugin/"
-	cp "$src/scripts/prepare-omp-dir.sh" "$repo/images/$1/entrypoint.sh" "$ctx/"
+	(cd "$src/services/$1" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$ctx/$name" "./cmd/$name")
+	cp -R "$src/services/$1/plugin/." "$ctx/plugin/"
+	cp "$src/scripts/prepare-omp-dir.sh" "$repo/images/$name/entrypoint.sh" "$ctx/"
 	stage_omp "$ctx"
 }
 
 release_guardians() {
-	release_program meerkat-guardians
-	build_load meerkat-guardians "$stage/ctx/meerkat-guardians"
+	release_program guardians
+	build_load meerkat-guardians "$stage/ctx/meerkat-guardians" "$src_rev"
 }
 
 release_council() {
@@ -151,33 +155,29 @@ release_council() {
 		mkdir -p "$cfg_dir"
 		openssl rand -hex 32 >"$secret"
 	fi
-	release_program meerkat-council
+	release_program council
 	cp "$secret" "$stage/ctx/meerkat-council/webhook-secret"
-	build_load meerkat-council "$stage/ctx/meerkat-council"
+	build_load meerkat-council "$stage/ctx/meerkat-council" "$src_rev"
 	mkdir -p "$tctx"
 	cp "$cfg_dir/council-tunnel-token" "$tctx/tunnel-token"
-	rev=$config_rev
-	build_load meerkat-council-tunnel "$tctx"
+	build_load meerkat-council-tunnel "$tctx" "$config_rev"
 }
 
-# release_meerkat_web: Meerkat's web build, its Caddyfile and the gh token; no Meerkat config.
-# The source is exported afresh at a fixed path under $meerkat_cache and compiled into
-# $meerkat_cache/target, which outlives the release, so a release recompiles only what changed
-# since the last one instead of every dependency (nsh's cargo honours CARGO_TARGET_DIR).
-# `nsh package -o <dir>` writes the site to <dir>/Meerkat.
+# release_meerkat_web: Meerkat's web build from apps/console, its Caddyfile and the gh token; no
+# Meerkat config. `nsh package -o <dir>` writes the site to <dir>/Meerkat.
 release_meerkat_web() {
-	local src=$meerkat_cache/src ctx=$stage/ctx/meerkat-web
-	rm -rf "$src"
-	export_source meerkat "$src"
+	local ctx=$stage/ctx/meerkat-web
 	mkdir -p "$ctx"
-	(cd "$src" && CARGO_TARGET_DIR=$meerkat_cache/target PATH=/opt/homebrew/opt/llvm/bin:$PATH \
+	(cd "$src/apps/console" && CARGO_TARGET_DIR=$meerkat_cache/target PATH=/opt/homebrew/opt/llvm/bin:$PATH \
 		nsh package --target web -o "$stage/web")
 	mv "$stage/web/Meerkat" "$ctx/site"
-	cp "$src/deploy/Caddyfile" "$repo/images/meerkat-web/entrypoint.sh" "$ctx/"
+	cp "$src/apps/console/deploy/Caddyfile" "$repo/images/meerkat-web/entrypoint.sh" "$ctx/"
 	gh auth token >"$ctx/gh-token"
-	build_load meerkat-web "$ctx"
+	build_load meerkat-web "$ctx" "$src_rev"
 }
 
+src=$meerkat_cache/src
+export_source
 for s in $stacks; do
 	case "$s" in
 	meerkat-guardians) release_guardians ;;

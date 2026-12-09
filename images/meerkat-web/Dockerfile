@@ -1,6 +1,6 @@
-# Meerkat's web build behind Meerkat's own same-origin proxy (mouriya-s-lab/meerkat deploy/Caddyfile).
+# Meerkat's web build behind Meerkat's own same-origin proxy (mouriya-s-lab/meerkat apps/console/deploy/Caddyfile).
 # Built only by scripts/release.sh, whose staged context holds: site/ (`nsh package --target web`
-# of mouriya-s-lab/meerkat origin/main), Caddyfile, entrypoint.sh and gh-token, the same `gh auth token`
+# of mouriya-s-lab/meerkat apps/console at origin/main), Caddyfile, entrypoint.sh and gh-token, the same `gh auth token`
 # the guardians and council images carry. The image holds no Meerkat config: the
 # Stack mounts this repository's meerkat/ and shared/ under /config, which the Caddyfile serves out
 # of CONFIG_DIR. The token can write; the Caddyfile's /gh/* guard passes reads and, of the writes,
