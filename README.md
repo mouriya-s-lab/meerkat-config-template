@@ -1,6 +1,6 @@
 # meerkat-config-template
 
-Meerkat 部署实例的配置仓库模板：议会（[meerkat-council](https://github.com/mouriya-s-lab/meerkat-council)）、守护（[meerkat-guardians](https://github.com/mouriya-s-lab/meerkat-guardians)）、[Meerkat](https://github.com/mouriya-s-lab/meerkat) 与 omp-dispatch 的配置，议会、守护与 Meerkat web 三个 Komodo Stack 的 compose，以及镜像构建。用 GitHub 的 **Use this template** 生成实例仓库，再填入下面的占位。
+Meerkat 部署实例的配置仓库模板：[Meerkat](https://github.com/mouriya-s-lab/meerkat) 的议会（`services/council`）、守护（`services/guardians`）、控制台（`apps/console`）与 omp-dispatch 的配置，议会、守护与 Meerkat web 三个 Komodo Stack 的 compose，以及镜像构建。用 GitHub 的 **Use this template** 生成实例仓库，再填入下面的占位。
 
 ## 填写占位
 
@@ -43,7 +43,7 @@ Stack 把 `shared/` 和各自的配置目录只读挂进容器，配置变更随
 
 ## Meerkat
 
-`meerkat-web` Stack 运行 `meerkat-local/meerkat-web:current`：镜像只含 Meerkat 的 web 站点、Meerkat 仓库的 `deploy/Caddyfile` 与 GitHub 凭据，不含配置。compose 把实例仓库检出的 `meerkat/`、`shared/` 只读挂到 `/config/meerkat`、`/config/shared`（`CONFIG_DIR=/config`），页面启动时从 `/config/*` 读取，所以配置改动随 Stack 重新部署、刷新页面生效，不需要重建镜像。站点在 `http://<host>:8088/`，即 `meerkat/meerkat.yaml` 的 `targets.web` 所指的源。
+`meerkat-web` Stack 运行 `meerkat-local/meerkat-web:current`：镜像只含 Meerkat 的 web 站点、Meerkat 仓库的 `apps/console/deploy/Caddyfile` 与 GitHub 凭据，不含配置。compose 把实例仓库检出的 `meerkat/`、`shared/` 只读挂到 `/config/meerkat`、`/config/shared`（`CONFIG_DIR=/config`），页面启动时从 `/config/*` 读取，所以配置改动随 Stack 重新部署、刷新页面生效，不需要重建镜像。站点在 `http://<host>:8088/`，即 `meerkat/meerkat.yaml` 的 `targets.web` 所指的源。
 
 Meerkat 的配置页把改动提交到实例仓库 main（`config.repo`、`config.branch`）。web 版经 Caddy 的 `/gh/*` 转发 GitHub API：读请求放行，写请求只放行对 `CONFIG_REPO` 的 contents `PUT`，其余写入一律 `403`。dispatch 的配置校验也走站点同源代理：`targets.web.dispatch` 为 `http://<host>:8088/dispatch`，Caddy 把 `/dispatch/*` 转给 `DISPATCH_URL`，即操作员 Mac 上 omp-dispatch 校验监听器（omp-dispatch 的 `configCheckHost` 设为 `0.0.0.0` 才能从 mesh 访问）；macOS 版直连 `127.0.0.1:47593`。
 
@@ -53,13 +53,13 @@ Meerkat 的配置页把改动提交到实例仓库 main（`config.repo`、`confi
 MEERKAT_RELEASE_HOST=<ssh 目标> KM_PROFILE=<km profile> scripts/release.sh [--load-only] meerkat-guardians meerkat-council meerkat-web
 ```
 
-在操作员 Mac 上运行：从实现仓库 `origin/main` 构建镜像，带凭据的镜像经 `docker save | ssh $MEERKAT_RELEASE_HOST docker load` 直达 Docker 主机，不经 registry；不带 `--load-only` 时随后用 `km x deploy-stack` 重新部署对应 Stack（`KM_PROFILE` 未设时用 km 的默认 profile）。缺少凭据文件或构建工具时在构建前退出并列出缺少的项。
+在操作员 Mac 上运行：从 Meerkat 仓库（`mouriya-s-lab/meerkat`）的 `origin/main` 构建镜像，带凭据的镜像经 `docker save | ssh $MEERKAT_RELEASE_HOST docker load` 直达 Docker 主机，不经 registry；不带 `--load-only` 时随后用 `km x deploy-stack` 重新部署对应 Stack（`KM_PROFILE` 未设时用 km 的默认 profile）。缺少凭据文件或构建工具时在构建前退出并列出缺少的项。
 
 三个 Stack 在 Komodo 里各自声明，`run_directory` 指向实例仓库检出里的 `stacks/<stack>`。要让实例仓库 main 的每次 push 自动重新部署，给实例仓库加一个 push webhook，指向对这三个 Stack 执行 DeployStackIfChanged 的 Komodo Procedure。
 
-实现仓库默认取实例仓库主 checkout 所在目录下的同名 clone（`meerkat-guardians`、`meerkat-council`、`meerkat`），`MEERKAT_SRC_ROOT` 可改。`meerkat-web` 用 `nsh package --target web` 构建站点（需要 Homebrew llvm 与 `wasm-bindgen`，见 Meerkat 的 README），镜像标签记下 Meerkat 的提交（`org.opencontainers.image.revision`）与实例仓库的提交（`meerkat-config.revision`）。
+Meerkat 的 clone 默认取实例仓库主 checkout 所在目录下的 `meerkat`（`mouriya-s-lab/meerkat`），`MEERKAT_SRC_ROOT` 可改。每次发布只导出一次它的 `origin/main`：`meerkat-guardians`、`meerkat-council` 分别从 `services/guardians`、`services/council` 构建并带上 `scripts/prepare-omp-dir.sh`；`meerkat-web` 用 `nsh package --target web` 从 `apps/console` 构建站点（需要 Homebrew llvm 与 `wasm-bindgen`，见 Meerkat 仓库 `apps/console` 的 README）。镜像标签记下 Meerkat 的提交（`org.opencontainers.image.revision`）与实例仓库的提交（`meerkat-config.revision`）。
 
-`meerkat-web` 的编译缓存在 `${XDG_CACHE_HOME:-~/.cache}/meerkat-config/meerkat`：`src/` 是每次发布重新导出的 Meerkat `origin/main`，`target/` 是 cargo 的编译产物，跨发布保留，只重编上次以来变化的部分。缓存里没有凭据；不发布时随时可删，删后下一次发布全量编译（约 5 分钟）。
+发布用的源码与编译缓存在 `${XDG_CACHE_HOME:-~/.cache}/meerkat-config/meerkat`：`src/` 是每次发布重新导出的 Meerkat `origin/main`，三个程序镜像都从它构建；`target/` 是 `meerkat-web` 的 cargo 编译产物，跨发布保留，只重编上次以来变化的部分。缓存里没有凭据；不发布时随时可删，删后下一次发布全量编译（约 5 分钟）。
 
 ## 凭据
 

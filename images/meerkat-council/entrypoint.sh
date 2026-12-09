@@ -1,12 +1,13 @@
 #!/bin/sh
 # `app` needs only the mounted config and the webhook secret file. `daemon` reads and writes GitHub
-# with the image's token and spawns omp, so its agent dir is built first with meerkat-council's own script.
+# with the image's token and spawns omp, so its agent dir is built first with Meerkat's
+# scripts/prepare-omp-dir.sh.
 set -eu
 case "${1:-}" in
 daemon)
 	GH_TOKEN=$(cat /etc/meerkat/gh-token)
 	export GH_TOKEN
-	/opt/meerkat-council/scripts/prepare-omp-dir.sh /config
+	/opt/meerkat-council/scripts/prepare-omp-dir.sh council /config
 	;;
 app) ;;
 *)
