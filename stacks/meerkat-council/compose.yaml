@@ -1,56 +1,66 @@
-# Komodo Stack `meerkat-council` on the Docker host `<host>`.
+# Stack `meerkat-council` on the Docker host `<host>`.
 #
-# Images are built and loaded onto the host by scripts/release.sh; they are never pulled. The config
-# tree of this checkout is mounted read-only; the only state kept across redeploys is the omp
-# session files and the agenda repository checkout.
+# Pulls the public GHCR image; credentials are mounted via Compose secrets
+# (or passed as *_FILE / env vars). Create the shared auth volume once before starting:
+# `docker volume create meerkat_auth`.
 #
 # - daemon: agenda queue and panels; port 7421 serves its API to the LAN/mesh and to Meerkat.
 #   It reaches meerkat-guardians on this host through host.docker.internal:7410.
-# - app: the GitHub webhook endpoint (POST /webhook on 7420), reachable only on this project's
-#   network; it forwards events to http://daemon:7421.
-# - tunnel: connector of a Cloudflare tunnel that routes
-#   https://<council-hook-hostname>/webhook to http://app:7420.
+# - app: the GitHub webhook endpoint (POST /webhook on 7420); expose it behind HTTPS
+#   (e.g. a reverse proxy or tunnel at https://<council-hook-hostname>/webhook). It forwards
+#   verified events to http://daemon:7421.
 #
 # Do not run this Stack while a `gh webhook forward` session watches the agenda repository.
 
 services:
   daemon:
-    image: meerkat-local/meerkat-council:current
-    pull_policy: never
+    image: ghcr.io/mouriya-s-lab/meerkat-council:latest
     restart: unless-stopped
-    # Docker's init is PID 1 and reaps git processes orphaned by the omp sessions and checkouts.
     init: true
     command: ["daemon"]
-    # Longer than council/runtime.yaml daemon.shutdownTimeoutSeconds (15) plus the 5 s HTTP shutdown,
-    # so a stop records the sessions it ends before Docker sends SIGKILL.
     stop_grace_period: 30s
     ports:
       - "7421:7421"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    environment:
+      MEERKAT_AUTH_DIR: /var/lib/meerkat-auth
+    secrets:
+      - meerkat_gh_token
+      - meerkat_auth_token
     volumes:
       - ../../council:/config/council:ro
       - ../../shared:/config/shared:ro
+      - meerkat_auth:/var/lib/meerkat-auth
       - sessions:/var/lib/meerkat-council/sessions
       - checkouts:/var/lib/meerkat-council/checkouts
 
   app:
-    image: meerkat-local/meerkat-council:current
-    pull_policy: never
+    image: ghcr.io/mouriya-s-lab/meerkat-council:latest
     restart: unless-stopped
     init: true
     command: ["app"]
+    depends_on:
+      - daemon
+    ports:
+      - "7420:7420"
+    secrets:
+      - meerkat_council_webhook_secret
     volumes:
       - ../../council:/config/council:ro
       - ../../shared:/config/shared:ro
 
-  tunnel:
-    image: meerkat-local/meerkat-council-tunnel:current
-    pull_policy: never
-    restart: unless-stopped
-    depends_on:
-      - app
+secrets:
+  meerkat_gh_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/gh_token
+  meerkat_auth_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/auth_token
+  meerkat_council_webhook_secret:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/council_webhook_secret
 
 volumes:
+  meerkat_auth:
+    name: ${MEERKAT_AUTH_VOLUME:-meerkat_auth}
+    external: true
   sessions:
   checkouts:
