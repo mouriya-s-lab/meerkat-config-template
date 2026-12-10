@@ -1,6 +1,6 @@
 # meerkat-config-template
 
-Meerkat 部署实例的配置仓库模板：[Meerkat](https://github.com/mouriya-s-lab/meerkat) 的议会（`services/council`）、守护（`services/guardians`）、控制台（`apps/console`）与 omp-dispatch 的配置，议会、守护与 Meerkat web 三个 Komodo Stack 的 compose，以及镜像构建。用 GitHub 的 **Use this template** 生成实例仓库，再填入下面的占位。
+Meerkat 部署实例的配置仓库模板：[Meerkat](https://github.com/mouriya-s-lab/meerkat) 的议会（`services/council`）、守护（`services/guardians`）、控制台（`apps/console`）与 omp-dispatch 的配置，以及使用公开 GHCR 镜像的三个 Docker Compose Stack。用 GitHub 的 **Use this template** 生成实例仓库，再填入下面的占位。
 
 ## 填写占位
 
@@ -14,10 +14,10 @@ Meerkat 部署实例的配置仓库模板：[Meerkat](https://github.com/mouriya
 | `<code-repo>`、`<design-repo>` | 守护者代读的代码仓库与设计仓库 | `shared/repos.yaml`、`guardians/bases.yaml`、`guardians/routing.yaml` |
 | `<code-repo-checkout-on-operator-mac>` | 代码仓库在操作员 Mac 上的检出目录，omp-dispatch 在这里启动实现会话 | `shared/repos.yaml` |
 | `<config-repo>` | 由本模板生成的实例仓库名；Meerkat 的配置页向它提交改动 | `meerkat/meerkat.yaml`、`stacks/meerkat-web/compose.yaml` |
-| `<model>` | omp 模型 id（`provider/model`），议会席位、代读与守护基座使用 | `council/seats.yaml`、`council/proxy-readers.yaml`、`guardians/bases.yaml`、`guardians/routing.yaml` |
+| `<model>` | 模型 id（omp 为 `provider/model`，Antigravity 为 `agy/<modelId>[:<effort>]`），议会席位、代读与守护基座使用 | `council/seats.yaml`、`council/proxy-readers.yaml`、`guardians/bases.yaml`、`guardians/routing.yaml` |
 | `<host>` | 运行三个 Stack 的 Docker 主机，在局域网或 mesh 上的地址 | `meerkat/meerkat.yaml`、`dispatch/delivery.yaml`、各 compose 的注释 |
 | `<operator-mac-address>` | 操作员 Mac 在 mesh 上的地址；web 版的 `/dispatch/*` 转到它的 47593 端口 | `stacks/meerkat-web/compose.yaml` |
-| `<council-hook-hostname>` | 议会 webhook 的公网主机名，Cloudflare tunnel 把 `/webhook` 回源到 `app:7420` | `stacks/meerkat-council/compose.yaml` 的注释 |
+| `<council-hook-hostname>` | 议会 webhook 的公网 HTTPS 主机名，反向代理或隧道把 `/webhook` 回源到 `app:7420` | `stacks/meerkat-council/compose.yaml` 的注释 |
 
 `guardians/bases.yaml` 与 `guardians/routing.yaml` 各列一个代码仓库和一个设计仓库；仓库更多时按同样的形状加条目。
 
@@ -26,12 +26,11 @@ Meerkat 部署实例的配置仓库模板：[Meerkat](https://github.com/mouriya
 | 路径 | 内容 | 读者 |
 |---|---|---|
 | `shared/` | `repos.yaml`、`project.yaml` | 所有程序 |
-| `council/` | 委员会配置、席位与 omp 提示词 | meerkat-council |
-| `guardians/` | 守护者配置、路由与 omp 提示词 | meerkat-guardians |
+| `council/` | 委员会配置、席位与 omp 提示词 | `meerkat-council` |
+| `guardians/` | 守护者配置、路由与 omp 提示词 | `meerkat-guardians` |
 | `meerkat/` | `meerkat.yaml`（配置仓库与读者、各端地址、刷新与筛选）、`theme.json`（设计 token） | Meerkat（macOS 版以 `MEERKAT_CONFIG_DIR` 指向实例仓库检出；web 版由 Stack 挂载） |
-| `dispatch/` | 交付设置 | omp-dispatch（插件设置 `meerkatConfigDir` 指向实例仓库检出，`omp plugin config set omp-dispatch meerkatConfigDir <path>`） |
-| `stacks/<stack>/compose.yaml` | Stack `meerkat-guardians`、`meerkat-council`、`meerkat-web` | Komodo |
-| `images/<image>/` | 各镜像的 Dockerfile 与 entrypoint | `scripts/release.sh` |
+| `dispatch/` | 交付设置 | `omp-dispatch`（插件设置 `meerkatConfigDir` 指向实例仓库检出，`omp plugin config set omp-dispatch meerkatConfigDir <path>`） |
+| `stacks/<stack>/compose.yaml` | Stack `meerkat-guardians`、`meerkat-council`、`meerkat-web` | Docker Compose / Stack 编排器 |
 
 Stack 把 `shared/` 和各自的配置目录只读挂进容器，配置变更随 Stack 重新部署生效。
 
@@ -41,35 +40,67 @@ Stack 把 `shared/` 和各自的配置目录只读挂进容器，配置变更随
 
 `council/council.yaml` 与 `guardians/guardians.yaml` 的 `launchLink` 取同一个值：议会与守护建出的实现 issue 里的启动链接指向同一个 omp-dispatch，改 dispatch 的地址或前端时两处一起改。
 
-## Meerkat
+## Meerkat Web
 
-`meerkat-web` Stack 运行 `meerkat-local/meerkat-web:current`：镜像只含 Meerkat 的 web 站点、Meerkat 仓库的 `apps/console/deploy/Caddyfile` 与 GitHub 凭据，不含配置。compose 把实例仓库检出的 `meerkat/`、`shared/` 只读挂到 `/config/meerkat`、`/config/shared`（`CONFIG_DIR=/config`），页面启动时从 `/config/*` 读取，所以配置改动随 Stack 重新部署、刷新页面生效，不需要重建镜像。站点在 `http://<host>:8088/`，即 `meerkat/meerkat.yaml` 的 `targets.web` 所指的源。
+`meerkat-web` Stack 运行公开镜像 `ghcr.io/mouriya-s-lab/meerkat-web:latest`：镜像含 Meerkat 的 web 站点与 `apps/console/deploy/Caddyfile`，不含配置与凭据。compose 把实例仓库检出的 `meerkat/`、`shared/` 只读挂到 `/config/meerkat`、`/config/shared`（`CONFIG_DIR=/config`），页面启动时从 `/config/*` 读取，配置改动随 Stack 重新部署、刷新页面生效。站点在 `http://<host>:8088/`，即 `meerkat/meerkat.yaml` 的 `targets.web` 所指的源。
 
-Meerkat 的配置页把改动提交到实例仓库 main（`config.repo`、`config.branch`）。web 版经 Caddy 的 `/gh/*` 转发 GitHub API：读请求放行，写请求只放行对 `CONFIG_REPO` 的 contents `PUT`，其余写入一律 `403`。dispatch 的配置校验也走站点同源代理：`targets.web.dispatch` 为 `http://<host>:8088/dispatch`，Caddy 把 `/dispatch/*` 转给 `DISPATCH_URL`，即操作员 Mac 上 omp-dispatch 校验监听器（omp-dispatch 的 `configCheckHost` 设为 `0.0.0.0` 才能从 mesh 访问）；macOS 版直连 `127.0.0.1:47593`。
+Meerkat 的配置页把改动提交到实例仓库 `main`（`config.repo`、`config.branch`）。web 版经 Caddy 的 `/gh/*` 转发 GitHub API：读请求放行，写请求只放行对 `CONFIG_REPO` 的 contents `PUT`，其余写入一律 `403`。dispatch 的配置校验也走站点同源代理：`targets.web.dispatch` 为 `http://<host>:8088/dispatch`，Caddy 把 `/dispatch/*` 转给 `DISPATCH_URL`，即操作员 Mac 上 omp-dispatch 校验监听器（omp-dispatch 的 `configCheckHost` 设为 `0.0.0.0` 才能从 mesh 访问）；macOS 版直连 `127.0.0.1:47593`。
 
-## 发布
+## 部署与凭据
+
+三个 Stack 直接拉取 `mouriya-s-lab/meerkat` 发布的公开镜像：
+
+- `ghcr.io/mouriya-s-lab/meerkat-guardians:latest`
+- `ghcr.io/mouriya-s-lab/meerkat-council:latest`
+- `ghcr.io/mouriya-s-lab/meerkat-web:latest`
+
+需要固定版本时，可把 `:latest` 改为对应提交的 7 位短 SHA 标签。
+
+### 1. 创建共享认证卷
+
+议会 `daemon` 与意图守护群共同挂载外部持久卷 `meerkat_auth` 到 `/var/lib/meerkat-auth`（卷名可用 `MEERKAT_AUTH_VOLUME` 覆盖），保存 `omp/` 与 `agy/` 的登录凭据与认证锁，重建容器后登录状态保持不变。首次部署前在 Docker 主机上创建一次：
 
 ```sh
-MEERKAT_RELEASE_HOST=<ssh 目标> KM_PROFILE=<km profile> scripts/release.sh [--load-only] meerkat-guardians meerkat-council meerkat-web
+docker volume create meerkat_auth
 ```
 
-在操作员 Mac 上运行：从 Meerkat 仓库（`mouriya-s-lab/meerkat`）的 `origin/main` 构建镜像，带凭据的镜像经 `docker save | ssh $MEERKAT_RELEASE_HOST docker load` 直达 Docker 主机，不经 registry；不带 `--load-only` 时随后用 `km x deploy-stack` 重新部署对应 Stack（`KM_PROFILE` 未设时用 km 的默认 profile）。缺少凭据文件或构建工具时在构建前退出并列出缺少的项。
+容器启动后，在 Meerkat 控制台的运行状况页完成 `omp` 供应商与 `agy` 账号的远程登录、登出或 API 密钥配置。若在 `council/runtime.yaml` 或 `guardians/runtime.yaml` 中启用 `agy`，将 `agy.dataDir` 设为 `/var/lib/meerkat-auth/agy`。
 
-三个 Stack 在 Komodo 里各自声明，`run_directory` 指向实例仓库检出里的 `stacks/<stack>`。要让实例仓库 main 的每次 push 自动重新部署，给实例仓库加一个 push webhook，指向对这三个 Stack 执行 DeployStackIfChanged 的 Komodo Procedure。
+### 2. 准备凭据
 
-Meerkat 的 clone 默认取实例仓库主 checkout 所在目录下的 `meerkat`（`mouriya-s-lab/meerkat`），`MEERKAT_SRC_ROOT` 可改。每次发布只导出一次它的 `origin/main`：`meerkat-guardians`、`meerkat-council` 分别从 `services/guardians`、`services/council` 构建并带上 `scripts/prepare-omp-dir.sh`；`meerkat-web` 用 `nsh package --target web` 从 `apps/console` 构建站点（需要 Homebrew llvm 与 `wasm-bindgen`，见 Meerkat 仓库 `apps/console` 的 README）。镜像标签记下 Meerkat 的提交（`org.opencontainers.image.revision`）与实例仓库的提交（`meerkat-config.revision`）。
+镜像不含任何凭据。容器入口按顺序从环境变量、`<变量>_FILE` 指向的文件、`/run/secrets/meerkat_*` 读取凭据（同一变量不可同时设置环境变量与 `_FILE`）。三个 Stack 默认通过 Compose `secrets` 从 `MEERKAT_SECRETS_DIR`（默认 `/etc/meerkat/secrets`）只读挂载：
 
-发布用的源码与编译缓存在 `${XDG_CACHE_HOME:-~/.cache}/meerkat-config/meerkat`：`src/` 是每次发布重新导出的 Meerkat `origin/main`，三个程序镜像都从它构建；`target/` 是 `meerkat-web` 的 cargo 编译产物，跨发布保留，只重编上次以来变化的部分。缓存里没有凭据；不发布时随时可删，删后下一次发布全量编译（约 5 分钟）。
+| 文件（`$MEERKAT_SECRETS_DIR` 下） | 对应变量 / secret | 使用者 |
+|---|---|---|
+| `gh_token` | `GH_TOKEN` / `/run/secrets/meerkat_gh_token` | `meerkat-guardians`、`meerkat-council`（`daemon`）、`meerkat-web`（必需；须能读写议题、代码与配置仓库及议题 Project，`gh` 可用 `gh auth refresh -s project` 授权） |
+| `auth_token` | `MEERKAT_AUTH_TOKEN` / `/run/secrets/meerkat_auth_token` | `meerkat-guardians`、`meerkat-council`（`daemon`）、`meerkat-web`（操作员令牌，可选；不需要时留空文件） |
+| `council_webhook_secret` | `COUNCIL_WEBHOOK_SECRET` / `/run/secrets/meerkat_council_webhook_secret` | `meerkat-council`（`app`），启动时写入 `council/runtime.yaml` 中 `app.webhookSecretFile` 指定路径 |
 
-## 凭据
+在 Docker 主机上生成凭据目录：
 
-凭据只从本机拷入镜像，构建上下文在 `/tmp` 下，退出即删：
+```sh
+sudo install -d -m 700 /etc/meerkat/secrets
+gh auth token | sudo tee /etc/meerkat/secrets/gh_token >/dev/null
+openssl rand -hex 32 | sudo tee /etc/meerkat/secrets/auth_token >/dev/null
+openssl rand -hex 32 | sudo tee /etc/meerkat/secrets/council_webhook_secret >/dev/null
+sudo chmod 600 /etc/meerkat/secrets/*
+```
 
-| 镜像 | 凭据 |
-|---|---|
-| `meerkat-guardians`、`meerkat-council` | `~/.omp/agent/agent.db`、`~/.omp/agent/models.yml`、`gh auth token` |
-| `meerkat-council` | `~/.config/meerkat-config/council-webhook-secret`（首次发布时生成；同一个值填进议题仓库 webhook 的 secret） |
-| `meerkat-council-tunnel` | `~/.config/meerkat-config/council-tunnel-token`（Cloudflare tunnel 的 connector token） |
-| `meerkat-web` | `gh auth token`（与议会、守护镜像同一凭据；写入范围只由 Caddy 的 `/gh/*` 守卫限制） |
+### 3. 启动 Stack 与配置 Webhook
 
-议题仓库的 webhook 指向 `https://<council-hook-hostname>/webhook`，内容类型 JSON，订阅 `issues`、`issue_comment`、`issue_dependencies`、`sub_issues` 事件。
+在实例仓库检出目录下分别拉取并启动三个 Stack（若凭据目录不在 `/etc/meerkat/secrets`，传入 `MEERKAT_SECRETS_DIR`）：
+
+```sh
+docker compose -f stacks/meerkat-guardians/compose.yaml pull
+docker compose -f stacks/meerkat-guardians/compose.yaml up -d
+
+docker compose -f stacks/meerkat-council/compose.yaml pull
+docker compose -f stacks/meerkat-council/compose.yaml up -d
+
+docker compose -f stacks/meerkat-web/compose.yaml pull
+docker compose -f stacks/meerkat-web/compose.yaml up -d
+```
+
+若在同一台主机上只需要单份 Compose 编排全部组件，也可以参考 [Meerkat 仓库的 `deploy/compose.yaml`](https://github.com/mouriya-s-lab/meerkat/blob/main/deploy/compose.yaml)。
+
+将 `meerkat-council` 的 `app`（端口 `7420`）通过 HTTPS 反向代理或隧道暴露为 `https://<council-hook-hostname>/webhook`，在议题仓库配置 GitHub Webhook：Payload URL 填该地址，Content type 选 `application/json`，Secret 填 `council_webhook_secret` 的内容，订阅 `issues`、`issue_comment`、`issue_dependencies`、`sub_issues` 事件。

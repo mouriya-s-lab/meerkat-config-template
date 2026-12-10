@@ -1,30 +1,37 @@
-# Komodo Stack `meerkat-web` on the Docker host `<host>`.
+# Stack `meerkat-web` on the Docker host `<host>`.
 #
-# The image is built and loaded onto the host by scripts/release.sh; it is never pulled. It carries
-# Meerkat's web build, Meerkat's Caddyfile and the token, no config: this checkout's meerkat/ and
-# shared/ are mounted read-only under /config (CONFIG_DIR), which the site fetches when a page
-# starts, so a config change takes effect on the next redeploy and reload without a rebuild.
-# Browsers open http://<host>:8088/, the origin meerkat/meerkat.yaml `targets.web`
-# names. The proxy passes GitHub reads, and of the writes only a contents PUT to CONFIG_REPO;
+# Pulls the public GHCR image; credentials are mounted via Compose secrets
+# (or passed as GH_TOKEN / GH_TOKEN_FILE and MEERKAT_AUTH_TOKEN / MEERKAT_AUTH_TOKEN_FILE).
+# This checkout's meerkat/ and shared/ are mounted read-only under /config (CONFIG_DIR), which
+# the site fetches when a page starts, so a config change takes effect on the next redeploy and
+# reload without rebuilding an image.
+# Browsers open http://<host>:8088/, the origin meerkat/meerkat.yaml `targets.web` names.
+# The proxy passes GitHub reads, and of the writes only a contents PUT to CONFIG_REPO;
 # /council/* and /guardians/* go to the two programs on this host, /dispatch/* to the operator
 # Mac's omp-dispatch config check listener on the mesh.
 
 services:
   web:
-    image: meerkat-local/meerkat-web:current
-    pull_policy: never
+    image: ghcr.io/mouriya-s-lab/meerkat-web:latest
     restart: unless-stopped
     ports:
       - "8088:8088"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      LISTEN: ":8088"
-      CONFIG_DIR: /config
       CONFIG_REPO: <owner>/<config-repo>
       COUNCIL_URL: http://host.docker.internal:7421
       GUARDIANS_URL: http://host.docker.internal:7410
       DISPATCH_URL: http://<operator-mac-address>:47593
+    secrets:
+      - meerkat_gh_token
+      - meerkat_auth_token
     volumes:
       - ../../meerkat:/config/meerkat:ro
       - ../../shared:/config/shared:ro
+
+secrets:
+  meerkat_gh_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/gh_token
+  meerkat_auth_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/auth_token

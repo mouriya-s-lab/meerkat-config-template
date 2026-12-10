@@ -1,26 +1,39 @@
-# Komodo Stack `meerkat-guardians` on the Docker host `<host>`.
+# Stack `meerkat-guardians` on the Docker host `<host>`.
 #
-# The image is built and loaded onto the host by scripts/release.sh; it is never pulled. The config
-# tree of this checkout is mounted read-only; the only state kept across redeploys is the omp
-# session files and the repository checkouts.
+# Pulls the public GHCR image; credentials are mounted via Compose secrets
+# (or passed as GH_TOKEN / GH_TOKEN_FILE and MEERKAT_AUTH_TOKEN / MEERKAT_AUTH_TOKEN_FILE).
+# Create the shared auth volume once before starting: `docker volume create meerkat_auth`.
 # Port 7410 serves the guardians API to the LAN/mesh, the council daemon (host-gateway) and
 # omp-dispatch on the operator Mac.
 
 services:
   guardians:
-    image: meerkat-local/meerkat-guardians:current
-    pull_policy: never
+    image: ghcr.io/mouriya-s-lab/meerkat-guardians:latest
     restart: unless-stopped
-    # Docker's init is PID 1 and reaps git processes orphaned by the omp sessions and checkouts.
     init: true
     ports:
       - "7410:7410"
+    environment:
+      MEERKAT_AUTH_DIR: /var/lib/meerkat-auth
+    secrets:
+      - meerkat_gh_token
+      - meerkat_auth_token
     volumes:
       - ../../guardians:/config/guardians:ro
       - ../../shared:/config/shared:ro
+      - meerkat_auth:/var/lib/meerkat-auth
       - sessions:/var/lib/meerkat-guardians/sessions
       - checkouts:/var/lib/meerkat-guardians/checkouts
 
+secrets:
+  meerkat_gh_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/gh_token
+  meerkat_auth_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/auth_token
+
 volumes:
+  meerkat_auth:
+    name: ${MEERKAT_AUTH_VOLUME:-meerkat_auth}
+    external: true
   sessions:
   checkouts:
