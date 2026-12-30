@@ -1,0 +1,31 @@
+services:
+  qa:
+    image: ghcr.io/mouriya-s-lab/meerkat-qa:latest
+    restart: unless-stopped
+    init: true
+    ports:
+      - "7410:7410"
+    environment:
+      MEERKAT_AUTH_DIR: /var/lib/meerkat-auth
+    secrets:
+      - meerkat_gh_token
+      - meerkat_auth_token
+    volumes:
+      - ../../qa:/config/qa:ro
+      - ../../shared:/config/shared:ro
+      - meerkat_auth:/var/lib/meerkat-auth
+      - sessions:/var/lib/meerkat-qa/sessions
+      - checkouts:/var/lib/meerkat-qa/checkouts
+
+secrets:
+  meerkat_gh_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/gh_token
+  meerkat_auth_token:
+    file: ${MEERKAT_SECRETS_DIR:-/etc/meerkat/secrets}/auth_token
+
+volumes:
+  meerkat_auth:
+    name: ${MEERKAT_AUTH_VOLUME:-meerkat_auth}
+    external: true
+  sessions:
+  checkouts:

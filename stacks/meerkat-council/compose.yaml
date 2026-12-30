@@ -1,17 +1,3 @@
-# Stack `meerkat-council` on the Docker host `<host>`.
-#
-# Pulls the public GHCR image; credentials are mounted via Compose secrets
-# (or passed as *_FILE / env vars). Create the shared auth volume once before starting:
-# `docker volume create meerkat_auth`.
-#
-# - daemon: agenda queue and panels; port 7421 serves its API to the LAN/mesh and to Meerkat.
-#   It reaches meerkat-guardians on this host through host.docker.internal:7410.
-# - app: the GitHub webhook endpoint (POST /webhook on 7420); expose it behind HTTPS
-#   (e.g. a reverse proxy or tunnel at https://<council-hook-hostname>/webhook). It forwards
-#   verified events to http://daemon:7421.
-#
-# Do not run this Stack while a `gh webhook forward` session watches the agenda repository.
-
 services:
   daemon:
     image: ghcr.io/mouriya-s-lab/meerkat-council:latest
