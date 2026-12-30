@@ -11,7 +11,7 @@ checkoutDir: /var/lib/meerkat-council/checkouts
 qaURL: http://host.docker.internal:7410
 omp:
   executable: omp
-  agentDir: /var/lib/meerkat-council/omp
+  profile: meerkat-council
   extension: /opt/meerkat-council/plugin/index.ts
   readyTimeoutSeconds: 120
   exitGraceSeconds: 30

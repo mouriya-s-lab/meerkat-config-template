@@ -38,6 +38,8 @@ Stack 把 `shared/` 和各自的配置目录只读挂进容器，配置变更随
 
 两份 omp 配置同时设 `providers.streamFirstEventTimeoutSeconds: 20`：omp 等待模型网关的首个流事件超过 20 秒即中止该请求并重试。默认的 300 秒会让网关偶发的数十秒首字节停顿变成议会与仓库问答会话干等，直到 `sessionTimeoutSeconds`（300 秒）耗尽。
 
+`council/runtime.yaml`、`qa/runtime.yaml` 的 `omp.profile` 指定命名 omp profile，容器启动时把对应的 `omp/config.yml` 写入该 profile。omp 会话可用的工具由两份 `omp/config.yml` 限制；`council/seats.yaml`、`qa/qa.yaml` 的 `tools` 只作用于 `agy` 会话。改动 `qa/omp/config.yml` 并重新部署后，要对每个预热会话重新预热。
+
 `council/council.yaml` 与 `qa/qa.yaml` 的 `launchLink` 取同一个值：议会与仓库问答建出的实现 issue 里的启动链接指向同一个 omp-dispatch，改 dispatch 的地址或前端时两处一起改。
 
 ## Meerkat Web

@@ -3,7 +3,7 @@ sessionsDir: /var/lib/meerkat-qa/sessions
 checkoutsDir: /var/lib/meerkat-qa/checkouts
 omp:
   bin: omp
-  agentDir: /var/lib/meerkat-qa/omp
+  profile: meerkat-qa
   extension: /opt/meerkat-qa/plugin/index.ts
   readyTimeoutSeconds: 120
   exitGraceSeconds: 30
