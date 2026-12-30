@@ -8,7 +8,7 @@ daemon:
   shutdownTimeoutSeconds: 15
 sessionsDir: /var/lib/meerkat-council/sessions
 checkoutDir: /var/lib/meerkat-council/checkouts
-guardiansURL: http://host.docker.internal:7410
+qaURL: http://host.docker.internal:7410
 omp:
   executable: omp
   agentDir: /var/lib/meerkat-council/omp

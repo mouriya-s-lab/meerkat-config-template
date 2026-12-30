@@ -1,15 +1,3 @@
-# Stack `meerkat-web` on the Docker host `<host>`.
-#
-# Pulls the public GHCR image; credentials are mounted via Compose secrets
-# (or passed as GH_TOKEN / GH_TOKEN_FILE and MEERKAT_AUTH_TOKEN / MEERKAT_AUTH_TOKEN_FILE).
-# This checkout's meerkat/ and shared/ are mounted read-only under /config (CONFIG_DIR), which
-# the site fetches when a page starts, so a config change takes effect on the next redeploy and
-# reload without rebuilding an image.
-# Browsers open http://<host>:8088/, the origin meerkat/meerkat.yaml `targets.web` names.
-# The proxy passes GitHub reads, and of the writes only a contents PUT to CONFIG_REPO;
-# /council/* and /guardians/* go to the two programs on this host, /dispatch/* to the operator
-# Mac's omp-dispatch config check listener on the mesh.
-
 services:
   web:
     image: ghcr.io/mouriya-s-lab/meerkat-web:latest
@@ -21,7 +9,7 @@ services:
     environment:
       CONFIG_REPO: <owner>/<config-repo>
       COUNCIL_URL: http://host.docker.internal:7421
-      GUARDIANS_URL: http://host.docker.internal:7410
+      QA_URL: http://host.docker.internal:7410
       DISPATCH_URL: http://<operator-mac-address>:47593
     secrets:
       - meerkat_gh_token
